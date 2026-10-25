@@ -1,3 +1,6 @@
 PROJECT_SPEC.md
 wave_seq
 results/
+wave_vis
+data/
+__pycache__/
