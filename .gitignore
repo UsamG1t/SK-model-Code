@@ -4,3 +4,4 @@ results/
 wave_vis
 data/
 __pycache__/
+wave_omp

@@ -25,7 +25,7 @@ struct Params {
     double at;          // a_t из аналитического решения
 };
 
-// Индекс узла (i, j, k) в одномерном массиве; k меняется быстрее всего.
+// Индекс узла (i, j, k) в одномерном массиве.
 inline size_t idx(int N, int i, int j, int k) {
     return ((size_t)i * (N + 1) + j) * (N + 1) + k;
 }
