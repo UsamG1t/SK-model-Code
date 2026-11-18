@@ -1,4 +1,4 @@
-"""Визуализация (этап 1В): GIF-анимации u и погрешности u - u_a по данным ./wave_vis.
+"""GIF-анимации u и погрешности u - u_a по данным wave_vis или wave_omp_vis.
 
     python scripts/visualize.py data/vis_1_1_1     →   data/vis_1_1_1_u.gif, data/vis_1_1_1_err.gif
 
@@ -91,9 +91,10 @@ def main():
     err = np.fromfile(prefix + "_err.bin", dtype=np.float32).reshape(shape)
 
     L = f"Lx={float(h['Lx']):.3g} Ly={float(h['Ly']):.3g} Lz={float(h['Lz']):.3g}"
-    animate(u, h, 1.0, f"u, {L}", prefix + "_u.gif")
+    source = f"OpenMP, threads={h['threads']}\n" if h.get("prog") == "omp_vis" else ""
+    animate(u, h, 1.0, f"{source}u, {L}", prefix + "_u.gif")
     # Шкала погрешности — максимум |u - u_a| за весь расчёт, одна на все кадры.
-    animate(err, h, float(np.abs(err).max()), f"u - u_a, {L}", prefix + "_err.gif")
+    animate(err, h, float(np.abs(err).max()), f"{source}u - u_a, {L}", prefix + "_err.gif")
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@ CXX      ?= g++
 CXXFLAGS ?= -O3 -std=c++11 -Wall
 OMPFLAGS ?= -fopenmp
 
-all: wave_seq wave_omp wave_vis
+all: wave_seq wave_omp wave_vis wave_omp_vis
 
 wave_seq: src/wave_seq.cpp
 	$(CXX) $(CXXFLAGS) -o $@ $<
@@ -16,7 +16,11 @@ wave_omp: src/wave_omp.cpp
 wave_vis: src/wave_vis.cpp
 	$(CXX) $(CXXFLAGS) -o $@ $<
 
+# Копия OpenMP-программы со сбором данных для визуализации
+wave_omp_vis: src/wave_omp_vis.cpp
+	$(CXX) $(CXXFLAGS) $(OMPFLAGS) -o $@ $<
+
 clean:
-	rm -f wave_seq wave_omp wave_vis
+	rm -f wave_seq wave_omp wave_vis wave_omp_vis
 
 .PHONY: all clean

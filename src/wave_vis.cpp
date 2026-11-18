@@ -10,12 +10,12 @@
 //   stride — сохранять каждый stride-й узел по каждой оси (i, j, k = 0, stride, ..., N)
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <time.h>
 #include <vector>
 
 const double PI = 3.14159265358979323846;
@@ -212,7 +212,8 @@ int main(int argc, char** argv) {
     std::vector<double> u_prev(size, 0.0), u_cur(size, 0.0), u_next(size, 0.0);
     const Analytic a = make_analytic(p);
 
-    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    struct timespec start, end;
+    clock_gettime(CLOCK_MONOTONIC, &start);
 
     init_u0(u_prev, p, a);
     dump_layer(d, u_prev, p, a, 0);
@@ -230,7 +231,8 @@ int main(int argc, char** argv) {
         if (err_n > err_max) err_max = err_n;
     }
 
-    const double time = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    const double time = (end.tv_sec - start.tv_sec) + (end.tv_nsec - start.tv_nsec) * 1e-9;
 
     fclose(d.fu);
     fclose(d.ferr);

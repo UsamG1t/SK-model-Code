@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <omp.h>
+#include <time.h>
 #include <vector>
 
 const double PI = 3.14159265358979323846;
@@ -170,7 +171,8 @@ int main(int argc, char** argv) {
     std::vector<double> u_prev(size, 0.0), u_cur(size, 0.0), u_next(size, 0.0);
     const Analytic a = make_analytic(p);
 
-    const double start = omp_get_wtime();
+    struct timespec start, end;
+    clock_gettime(CLOCK_MONOTONIC, &start);
 
     init_u0(u_prev, p, a);
     init_u1(u_cur, u_prev, p);
@@ -185,7 +187,8 @@ int main(int argc, char** argv) {
         if (err_n > err_max) err_max = err_n;
     }
 
-    const double time = omp_get_wtime() - start;
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    const double time = (end.tv_sec - start.tv_sec) + (end.tv_nsec - start.tv_nsec) * 1e-9;
 
     printf("RESULT prog=omp procs=1 threads=%d N=%d Lx=%.6f Ly=%.6f Lz=%.6f T=%g K=%d tau=%g "
            "courant=%.3f time=%.4f err_max=%.6e err_final=%.6e\n",
