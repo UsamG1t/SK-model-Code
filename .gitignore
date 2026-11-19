@@ -6,3 +6,4 @@ data/
 __pycache__/
 wave_omp
 wave_omp_vis
+wave_mpi

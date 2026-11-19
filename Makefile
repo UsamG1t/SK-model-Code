@@ -2,8 +2,9 @@
 CXX      ?= g++
 CXXFLAGS ?= -O3 -std=c++11 -Wall
 OMPFLAGS ?= -fopenmp
+MPICXX   ?= mpicxx
 
-all: wave_seq wave_omp wave_vis wave_omp_vis
+all: wave_seq wave_omp wave_vis wave_omp_vis wave_mpi
 
 wave_seq: src/wave_seq.cpp
 	$(CXX) $(CXXFLAGS) -o $@ $<
@@ -20,7 +21,11 @@ wave_vis: src/wave_vis.cpp
 wave_omp_vis: src/wave_omp_vis.cpp
 	$(CXX) $(CXXFLAGS) $(OMPFLAGS) -o $@ $<
 
+# MPI-версия (этап 3)
+wave_mpi: src/wave_mpi.cpp
+	$(MPICXX) $(CXXFLAGS) -o $@ $<
+
 clean:
-	rm -f wave_seq wave_omp wave_vis wave_omp_vis
+	rm -f wave_seq wave_omp wave_vis wave_omp_vis wave_mpi
 
 .PHONY: all clean
