@@ -4,7 +4,7 @@ CXXFLAGS ?= -O3 -std=c++11 -Wall
 OMPFLAGS ?= -fopenmp
 MPICXX   ?= mpicxx
 
-all: wave_seq wave_omp wave_vis wave_omp_vis wave_mpi
+all: wave_seq wave_omp wave_vis wave_omp_vis wave_mpi wave_mpi_vis
 
 wave_seq: src/wave_seq.cpp
 	$(CXX) $(CXXFLAGS) -o $@ $<
@@ -25,7 +25,11 @@ wave_omp_vis: src/wave_omp_vis.cpp
 wave_mpi: src/wave_mpi.cpp
 	$(MPICXX) $(CXXFLAGS) -o $@ $<
 
+# Отдельная копия MPI-программы для визуализации (D41)
+wave_mpi_vis: src/wave_mpi_vis.cpp
+	$(MPICXX) $(CXXFLAGS) -o $@ $<
+
 clean:
-	rm -f wave_seq wave_omp wave_vis wave_omp_vis wave_mpi
+	rm -f wave_seq wave_omp wave_vis wave_omp_vis wave_mpi wave_mpi_vis
 
 .PHONY: all clean

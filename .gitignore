@@ -7,3 +7,4 @@ __pycache__/
 wave_omp
 wave_omp_vis
 wave_mpi
+wave_mpi_vis
