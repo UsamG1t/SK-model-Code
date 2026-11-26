@@ -1,0 +1,75 @@
+#!/bin/bash
+# Снимок data/, results/ и PROJECT_SPEC.md вне каталога Git-проекта.
+#   scripts/auto-save          — сохранить/обновить ../<проект>-auto-save.tar.gz
+#   scripts/auto-save restore  — восстановить, заменяя одноимённые файлы
+# Новые файлы, которых нет в архиве, при восстановлении остаются на месте.
+set -euo pipefail
+
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+PARENT=$(dirname -- "$ROOT")
+PROJECT=$(basename -- "$ROOT")
+ARCHIVE="$PARENT/$PROJECT-auto-save.tar.gz"
+ITEMS=(data results PROJECT_SPEC.md)
+TEMP=""
+
+usage() {
+    echo "Usage: $0 [save|restore]"
+    echo "Archive: $ARCHIVE"
+}
+
+if (( $# > 1 )); then usage >&2; exit 2; fi
+ACTION=${1:-save}
+case "$ACTION" in
+    -h|--help) usage; exit 0 ;;
+    save|restore) ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+for tool in tar gzip flock mktemp; do
+    command -v "$tool" >/dev/null || { echo "error: required command not found: $tool" >&2; exit 1; }
+done
+
+# Не допускаем одновременные save/restore одного архива.
+exec 9> "$PARENT/.$PROJECT-auto-save.lock"
+if ! flock -n 9; then
+    echo "error: another auto-save operation is running" >&2
+    exit 1
+fi
+
+cleanup() {
+    if [[ -n "$TEMP" ]]; then rm -f -- "$TEMP"; fi
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+case "$ACTION" in
+    save)
+        # После случайной очистки нельзя затереть хорошую копию неполной.
+        for dir in data results; do
+            [[ -d "$ROOT/$dir" && ! -L "$ROOT/$dir" ]] || {
+                echo "error: missing directory (or directory symlink): $ROOT/$dir; archive not updated" >&2
+                exit 1
+            }
+        done
+        [[ -f "$ROOT/PROJECT_SPEC.md" && ! -L "$ROOT/PROJECT_SPEC.md" ]] || {
+            echo "error: missing regular file: $ROOT/PROJECT_SPEC.md; archive not updated" >&2
+            exit 1
+        }
+        TEMP=$(mktemp "$ARCHIVE.tmp.XXXXXX")
+        tar -czf "$TEMP" -C "$ROOT" -- "${ITEMS[@]}"
+        tar -tzf "$TEMP" >/dev/null
+        # Временный файл находится на той же ФС; старый архив заменяется целиком.
+        mv -f -- "$TEMP" "$ARCHIVE"
+        TEMP=""
+        echo "Saved: $ARCHIVE"
+        ;;
+    restore)
+        [[ -f "$ARCHIVE" ]] || { echo "error: archive not found: $ARCHIVE" >&2; exit 1; }
+        # Проверяем архив и наличие всех трёх элементов до изменения проекта.
+        tar -tzf "$ARCHIVE" -- "${ITEMS[@]}" >/dev/null
+        tar -xzf "$ARCHIVE" --no-same-owner -C "$ROOT" -- "${ITEMS[@]}"
+        echo "Restored from: $ARCHIVE"
+        ;;
+esac
