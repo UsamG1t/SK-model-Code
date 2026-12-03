@@ -1,4 +1,4 @@
-"""GIF-анимации u и погрешности u - u_a по данным seq/OMP/MPI-копий для визуализации.
+"""GIF-анимации u и погрешности u - u_a по данным seq/OMP/MPI/MPI+OMP-копий для визуализации.
 
     python scripts/visualize.py data/vis_1_1_1     →   data/vis_1_1_1_u.gif, data/vis_1_1_1_err.gif
 
@@ -94,6 +94,8 @@ def main():
     source = f"OpenMP, threads={h['threads']}\n" if h.get("prog") == "omp_vis" else ""
     if h.get("prog") == "mpi_vis":
         source = f"MPI, procs={h['procs']}\n"
+    if h.get("prog") == "mpi_omp_vis":
+        source = f"MPI + OpenMP, procs={h['procs']}, threads={h['threads']}\n"
     animate(u, h, 1.0, f"{source}u, {L}", prefix + "_u.gif")
     # Шкала погрешности — максимум |u - u_a| за весь расчёт, одна на все кадры.
     animate(err, h, float(np.abs(err).max()), f"{source}u - u_a, {L}", prefix + "_err.gif")

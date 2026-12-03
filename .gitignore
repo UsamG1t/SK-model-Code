@@ -9,3 +9,4 @@ wave_omp_vis
 wave_mpi
 wave_mpi_vis
 wave_mpi_omp
+wave_mpi_omp_vis
