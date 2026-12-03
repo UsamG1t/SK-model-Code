@@ -1,11 +1,83 @@
-# Прогоны MPI на Скворце / Starling
+# Прогоны MPI и MPI + OpenMP на Скворце / Starling
 
 Адрес: `starling.alpha-net.ru`. Сборка и постановка заданий выполняются на head;
 расчёты — исключительно в выделениях Slurm. Подключение и отправку выполняет архитектор.
-Этот пакет относится к реализованному этапу MPI. Правило переноса MPI+OpenMP и CUDA
-на Скворец записано в PROJECT_SPEC.md; их программы/эксперименты готовятся на соответствующих этапах.
+Пакет содержит обычные MPI- и MPI+OpenMP-программы. CUDA остаётся следующим этапом.
 
-## Что ставится в очередь
+## Запуск гибрида MPI + OpenMP (этап 4)
+
+Полный архив `starling_mpi_omp_bundle_20261204.tar.gz` содержит исходники,
+Makefile, скрипты и спецификацию; локальных бинарников в нём нет. Распаковать
+**в новый каталог**, чтобы сохранить настройки и результаты прежней установки:
+
+```bash
+sha256sum -c starling_mpi_omp_bundle_20261204.tar.gz.sha256
+mkdir hybrid-stage4
+tar -xzf starling_mpi_omp_bundle_20261204.tar.gz -C hybrid-stage4
+cd hybrid-stage4/SK-model
+sinfo
+# При необходимости заполнить PARTITION / ACCOUNT / QOS в starling/config.sh.
+starling/build.sh
+starling/submit.sh --hybrid
+```
+
+Сборка выполняется на head с установленным MPICH. Каждый расчёт — через Slurm.
+По таблице 3: N=128/256/512, L=1/pi, P=1/2/4/8, **четыре нити на процесс**,
+T=0.02, K=20, пять повторов. Получается **120 гибридных + 30 последовательных
+= 150 отдельных заданий**, каждое с лимитом 14 минут. После полного сбора —
+**30 строк AVG** (24 гибридных + 6 последовательных), каждая по пяти запускам.
+Настройки `HYBRID_PROCS` и `HYBRID_THREADS` находятся в config.sh.
+
+Будет напечатан путь `results/starling_mpi_omp_<дата>_<суффикс>`. Например:
+
+```bash
+starling/submit.sh --hybrid --dry-run   # подготовить и показать команды
+starling/submit.sh --resume results/starling_mpi_omp_...  # отправить эту серию
+starling/status.sh results/starling_mpi_omp_...
+# После копирования каталога серии локально:
+python3 starling/collect.py results/starling_mpi_omp_...
+```
+
+Для `--resume` режим определяется из сохранённой серии; повторять `--hybrid`
+не требуется. Правила фоновой постановки, журналов, замороженных файлов и
+сбора из следующих разделов общие для обоих режимов. Без `--hybrid` сохраняется
+прежняя MPI-матрица из 180 заданий.
+
+Гибрид запрашивает P задач по 4 физических ядра, `--hint=nomultithread`.
+При P=8 это 32 ядра одного узла. Настройки OpenMP: `OMP_NUM_THREADS=4`,
+`OMP_THREAD_LIMIT=4`, `OMP_DYNAMIC=FALSE`, `OMP_PLACES=cores`, `OMP_PROC_BIND=close`.
+Вызовы MPI делает основная нить, программа запрашивает MPI_THREAD_FUNNELED.
+Hydra получает `-bind-to core:4`, его Slurm-прокси —
+`--external-launcher --cpu-bind=none`, чтобы иметь доступ ко всему выделению.
+`HYDRA_TOPO_DEBUG` снимается: согласно руководству MPICH, в этом режиме реальная
+привязка не выполняется. В альтернативном режиме `MPI_LAUNCHER=srun` запрашиваются
+те же четыре CPU на задачу; выбор PMI должен соответствовать сборке MPICH.
+Точная команда записывается в metadata каждого задания. В полученной серии
+2026-12-04 проверка FUNNELED в программе пройдена; реальные CPU-маски
+гибрида отдельно не записывались.
+
+Локальная серия завершена 2026-12-04: 60 гибридных + 30 свежих seq-запусков,
+погрешности совпали во всех напечатанных знаках. Локально использовались
+1×4/2×4 и логические CPU; 4×4/8×4 проверяются на Скворце. Отчёты входят в архив.
+Управляющие скрипты сначала проверены с подставными Slurm/программами, включая
+прежние MPI-серии, resume и неполный сбор. Затем получена реальная серия
+`starling_mpi_omp_20261204_002836_3373PR`: все 150 результатов и 30 средних
+проверены, `.err` пусты, обе погрешности совпали со свежей seq-базой и локальными.
+На N=512 вариант 8×4 дал около 0.728 с и ускорение 14.8 к seq.
+Подробности — PROJECT_SPEC.md §7a-4R, `results/starling_mpi_omp_analysis_20261204.txt`.
+Визуализация гибрида будет отдельной копией после принятия обычной версии (D41).
+
+Локальный повтор при питании от сети и наличии 12 логических CPU:
+
+```bash
+make wave_mpi_omp
+scripts/run_mpi_omp.sh local "128 256 512" "1 2" 4 5
+```
+
+Здесь Open MPI использует hardware threads без oversubscribe. Для другого MPI
+нужно явно задать `MPIEXEC` и подходящие `MPIEXEC_FLAGS`.
+
+## Что ставится в очередь без --hybrid
 
 По умолчанию, по таблице 2 и §7 задания:
 
@@ -36,9 +108,9 @@
    starling/build.sh
    ```
 
-   Скрипт выполняет принудительную пересборку `make -B wave_seq wave_mpi`, сохраняет
+   Скрипт выполняет принудительную пересборку `make -B wave_seq wave_mpi wave_mpi_omp`, сохраняет
    команды/версии и контрольные суммы в `results/starling_build_.../`.
-   Флаги заданы явно: `-O3 -std=c++11 -Wall`.
+   Флаги заданы явно: `-O3 -std=c++11 -Wall`, для гибрида также `-fopenmp`.
    Готовые локальные исполняемые файлы, связанные с Open MPI, в пакет не входят.
    Если нет `mpicxx`/`mpichversion`, сначала активировать установленное окружение MPICH.
    Названия модулей и пути установки не предполагаются.
@@ -110,7 +182,7 @@
 - `metadata/` — узлы, параметры заданий, версии, команды сборки, контрольные суммы;
 - `collection_status.tsv` — состояние каждого ожидаемого эксперимента;
 - `results.txt` — общий вывод только полностью собранной серии;
-- `results_avg.txt` — 36 строк AVG: 30 MPI-точек и 6 последовательных, по пять повторов.
+- `results_avg.txt` — 36 строк AVG для MPI или 30 для гибрида, по пять повторов.
 
 Если хотя бы один запуск ещё не поставлен, не завершился, завершился с ошибкой,
 не дал единственную RESULT или выдал другие параметры, сборщик возвращает ненулевой
@@ -287,6 +359,12 @@ exclusive, 8G; при необходимости `--partition`, `--account`, `--
   повторная сверка sbatch DESCRIPTION и sacct выполнена 2026-11-19.
 - [MPICH User’s Guide 4.3.0, 2025-02-03, §5.6](https://www.mpich.org/static/downloads/4.3.0/mpich-4.3.0-userguide.pdf):
   Hydra как штатный способ работы с Slurm; прямой srun зависит от сборки MPICH.
+- [MPICH MPI_Init_thread 4.3.0](https://www.mpich.org/static/docs/v4.3.0/www3/MPI_Init_thread.html):
+  MPI_THREAD_FUNNELED и проверка предоставленного уровня поддержки.
+- [Hydra, тег MPICH v4.3.0, Process-core Binding](https://raw.githubusercontent.com/pmodels/mpich/v4.3.0/doc/wiki/how_to/Using_the_Hydra_Process_Manager.md):
+  группы `core:4`, настройка map-by по bind-to и поведение HYDRA_TOPO_DEBUG.
+  Параметры гибридного запуска повторно сверены 2026-12-04, включая
+  `--cpus-per-task` в sbatch и `--external-launcher` в srun указанного выше тега Slurm.
 - [Slurm MPI Users Guide](https://slurm.schedmd.com/mpi_guide.html), просмотр 2026-11-18:
   варианты интеграции MPICH и Slurm. SHA-256 полученного HTML-снимка:
   `f21f13aa96de5f412e54c0f6404f087230f85228248862045fa027dbbfab6a75`.
@@ -298,6 +376,8 @@ curl -fL https://raw.githubusercontent.com/SchedMD/slurm/slurm-25-05-0-1/doc/man
 curl -fL https://raw.githubusercontent.com/SchedMD/slurm/slurm-25-05-0-1/doc/man/man1/srun.1 -o /tmp/starling-srun.1
 curl -fL https://raw.githubusercontent.com/SchedMD/slurm/slurm-25-05-0-1/doc/man/man1/sacct.1 -o /tmp/starling-sacct.1
 curl -fL https://www.mpich.org/static/downloads/4.3.0/mpich-4.3.0-userguide.pdf -o /tmp/mpich-4.3.0-userguide.pdf
+curl -fL https://www.mpich.org/static/docs/v4.3.0/www3/MPI_Init_thread.html -o /tmp/mpich-4.3.0-init-thread.html
+curl -fL https://raw.githubusercontent.com/pmodels/mpich/v4.3.0/doc/wiki/how_to/Using_the_Hydra_Process_Manager.md -o /tmp/mpich-4.3.0-hydra.md
 curl -fL https://slurm.schedmd.com/mpi_guide.html -o /tmp/starling-mpi-guide.html
 sha256sum /tmp/starling-mpi-guide.html
 ```

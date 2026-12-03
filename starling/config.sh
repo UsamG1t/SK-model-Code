@@ -2,6 +2,8 @@
 GRIDS=(128 256 512)
 LENGTHS=(1 pi)
 PROCS=(1 4 8 16 32)       
+HYBRID_PROCS=(1 2 4 8)   # PDF, таблица 3; выбирается submit.sh --hybrid
+HYBRID_THREADS=4         # OpenMP-нитей в каждом MPI-процессе
 REPEATS=5
 T=0.02
 K=20
