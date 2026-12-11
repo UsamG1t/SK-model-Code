@@ -1,0 +1,60 @@
+#!/bin/bash
+# Ровно один расчёт визуализации; два размера области — два отдельных sbatch.
+# Из каталога проекта: sbatch starling/mpi_vis.job.sh 1 1 1
+# Затем локально: .skmodel/bin/python scripts/visualize.py data/vis_mpi_1_1_1_job<JOBID>
+#SBATCH --job-name=wave_mpi_vis
+#SBATCH --time=00:14:00
+#SBATCH --nodes=1
+#SBATCH --ntasks=4
+#SBATCH --cpus-per-task=1
+#SBATCH --hint=nomultithread
+#SBATCH --exclusive
+#SBATCH --mem=8G
+#SBATCH --output=results/mpi_vis_%j.out
+#SBATCH --error=results/mpi_vis_%j.err
+set -euo pipefail
+[[ -n "${SLURM_JOB_ID:-}" && -n "${SLURM_NTASKS:-}" ]] || {
+    echo "error: submit this script with sbatch" >&2; exit 1;
+}
+[[ $# == 3 ]] || { echo "usage: sbatch $0 Lx Ly Lz" >&2; exit 1; }
+ROOT=$SLURM_SUBMIT_DIR
+cd "$ROOT"
+source "$ROOT/starling/config.sh"
+
+# ---- Настраиваемые параметры визуализации ------------------------------------
+N=${N:-128}
+STRIDE=${STRIDE:-4}
+PERIODS=${PERIODS:-1}
+FRAMES=${FRAMES:-200}
+EVERY=${EVERY:-2}
+# -----------------------------------------------------------------------------
+K=$((FRAMES * EVERY))
+LX=$1; LY=$2; LZ=$3
+T=$(awk -v lx="$LX" -v ly="$LY" -v lz="$LZ" -v periods="$PERIODS" 'BEGIN {
+    pi = atan2(0, -1)
+    if (lx == "pi") lx = pi; if (ly == "pi") ly = pi; if (lz == "pi") lz = pi
+    at = pi * sqrt(1 / lx^2 + 4 / ly^2 + 9 / lz^2)
+    printf "%.17g", periods * 2 * pi / at }')
+mkdir -p data
+NAME="$ROOT/data/vis_mpi_${LX}_${LY}_${LZ}_job${SLURM_JOB_ID}"
+{
+    printf 'job_id=%s\nnodes=%s\nprocs=%s\nlauncher=%s\n' \
+        "$SLURM_JOB_ID" "${SLURM_JOB_NODELIST:-unknown}" "$SLURM_NTASKS" "$MPI_LAUNCHER"
+    date --iso-8601=seconds
+    sha256sum ./wave_mpi_vis
+} > "$NAME.job.txt"
+export OMP_NUM_THREADS=1 OMP_DYNAMIC=FALSE
+if [[ "$MPI_LAUNCHER" == hydra ]]; then
+    export HYDRA_LAUNCHER_EXTRA_ARGS="${HYDRA_LAUNCHER_EXTRA_ARGS:-} --cpu-bind=none"
+    CMD=("$MPIEXEC" -rmk slurm -launcher slurm)
+    if [[ -n "$HYDRA_BIND_TO" ]]; then CMD+=(-bind-to "$HYDRA_BIND_TO"); fi
+    CMD+=(-n "$SLURM_NTASKS" ./wave_mpi_vis)
+elif [[ "$MPI_LAUNCHER" == srun ]]; then
+    CMD=(srun --ntasks="$SLURM_NTASKS" --cpus-per-task=1 --cpu-bind=cores)
+    if [[ -n "$MPI_TYPE" ]]; then CMD+=(--mpi="$MPI_TYPE"); fi
+    CMD+=(./wave_mpi_vis)
+else
+    echo "error: MPI_LAUNCHER must be hydra or srun" >&2; exit 1
+fi
+"${CMD[@]}" "$N" "$LX" "$LY" "$LZ" "$T" "$K" "$NAME" "$EVERY" "$STRIDE"
+echo "Saved: $NAME.txt, ${NAME}_u.bin, ${NAME}_err.bin"

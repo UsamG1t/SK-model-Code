@@ -1,0 +1,8 @@
+# Задание LSF для Polus: серия прогонов последовательной программы.
+# Запуск из корня проекта (после make):   bsub < polus/seq.lsf
+#BSUB -J wave_seq
+#BSUB -n 1
+#BSUB -o results/polus_seq_lsf.%J.out
+#BSUB -e results/polus_seq_lsf.%J.err
+scripts/run_seq.sh polus "128 256 512" 5
+scripts/check_convergence.sh polus

@@ -1,0 +1,94 @@
+#!/bin/bash
+# C2/C3: короткие проверки обычного решателя, один раз на случай, не таблица времени.
+# Сначала на frontend: polus/build_cuda.sh
+#BSUB -J wave_cuda_check
+#BSUB -n 20
+#BSUB -R "span[hosts=1]"
+#BSUB -x
+#BSUB -gpu "num=2:mode=exclusive_process"
+#BSUB -o results/polus_cuda_check_lsf.%J.out
+#BSUB -e results/polus_cuda_check_lsf.%J.err
+set -euo pipefail
+[[ -n "${LSB_JOBID:-}" ]] || { echo "error: submit through LSF" >&2; exit 1; }
+cd "${LS_SUBCWD:-$PWD}"
+ROOT=$PWD
+read -r BUILD < results/polus_cuda_latest_build.txt
+[[ -x "$BUILD/bin/wave_seq" && -x "$BUILD/bin/wave_cuda" ]] || { echo "error: build CUDA and CPU first" >&2; exit 1; }
+RUN=$(mktemp -d "$ROOT/results/polus_cuda_check_${LSB_JOBID}_XXXXXX")
+mkdir -p "$RUN/bin" "$RUN/raw" "$RUN/src"
+cp -p "$BUILD/bin/"* "$RUN/bin/"
+cp "$BUILD/src/"* "$RUN/src/"
+cp "$BUILD/"{environment.txt,commands.txt,cpu_build.txt,cuda_build.txt,sha256.txt} "$RUN/"
+if [[ -f "$BUILD/mpi_gnu_wrapper.txt" ]]; then cp "$BUILD/mpi_gnu_wrapper.txt" "$RUN/"; fi
+finish() {
+    local rc=$?
+    if (( rc != 0 )); then
+        printf '%s %s\n' "$LSB_JOBID" "$rc" > "$RUN/failed"
+        for log in "$RUN/raw/"*.err; do
+            if [[ -s "$log" ]]; then cat "$log" >&2; fi
+        done
+    fi
+}
+trap finish EXIT
+echo "Run directory: $RUN"
+{
+    date --iso-8601=seconds
+    hostname
+    printf 'job_id=%s\nhosts=%s\nCUDA_VISIBLE_DEVICES=%s\n' \
+        "$LSB_JOBID" "${LSB_MCPU_HOSTS:-unset}" "${CUDA_VISIBLE_DEVICES:-unset}"
+    nvidia-smi -L
+    nvidia-smi topo -m
+} > "$RUN/allocation.txt" 2>&1
+export OMP_NUM_THREADS=1 OMP_THREAD_LIMIT=1 OMP_DYNAMIC=FALSE
+printf 'case\tgpus\tblock_threads\terr_max_cpu\terr_max_cuda\tabs_delta_max\terr_final_cpu\terr_final_cuda\tabs_delta_final\n' > "$RUN/comparison.tsv"
+CASES=0
+CUDA_RUNS=0
+run_case() {
+    local id=$1 n=$2 lx=$3 ly=$4 lz=$5 t=$6 k=$7 blocks=$8 bt g cpu gpu
+    cpu="$RUN/raw/${id}_seq.txt"
+    "$RUN/bin/wave_seq" "$n" "$lx" "$ly" "$lz" "$t" "$k" > "$cpu" 2> "$RUN/raw/${id}_seq.err"
+    CASES=$((CASES+1))
+    cat "$cpu"
+    for bt in $blocks; do
+        for g in 1 2; do
+            gpu="$RUN/raw/${id}_gpu${g}_b${bt}.txt"
+            CUDA_BLOCK_THREADS="$bt" "$RUN/bin/wave_cuda" "$n" "$lx" "$ly" "$lz" "$t" "$k" "$g" \
+                > "$gpu" 2> "$RUN/raw/${id}_gpu${g}_b${bt}.err"
+            cat "$gpu"
+            # Печатаем фактические различия без выдуманного допуска/округления до нуля.
+            # Принятие численной погрешности выполняется при разборе реального отчёта.
+            awk -v id="$id" -v g="$g" -v bt="$bt" '
+            function abs(x){return x<0 ? -x : x}
+            function number(x){return x ~ /^[+]?[0-9]+([.][0-9]*)?([eE][+-]?[0-9]+)?$/}
+            /^RESULT / {
+                if(FNR==NR){a++; for(i=2;i<=NF;i++){split($i,p,"=");c[p[1]]=p[2]}}
+                else {b++;for(i=2;i<=NF;i++){split($i,p,"=");v[p[1]]=p[2]}}
+            }
+            END {
+                if(a!=1 || b!=1 || c["prog"]!="seq" || v["prog"]!="cuda" ||
+                   v["gpus"]!=g || v["block_threads"]!=bt || v["procs"]!=1 || v["threads"]!=1) exit 1
+                split("N Lx Ly Lz T K tau courant",keys," ")
+                for(i in keys) if(c[keys[i]]!=v[keys[i]]) exit 1
+                if((g==1 && v["transport"]!="local") || (g==2 && v["transport"]!="peer" && v["transport"]!="pinned_host")) exit 1
+                if(!number(v["time"]) || !number(c["err_max"]) || !number(c["err_final"]) ||
+                   !number(v["err_max"]) || !number(v["err_final"])) exit 1
+                printf "%s\t%d\t%d\t%s\t%s\t%.12e\t%s\t%s\t%.12e\n", id,g,bt,
+                    c["err_max"],v["err_max"],abs(c["err_max"]-v["err_max"]),
+                    c["err_final"],v["err_final"],abs(c["err_final"]-v["err_final"])
+            }' "$cpu" "$gpu" >> "$RUN/comparison.tsv"
+            CUDA_RUNS=$((CUDA_RUNS+1))
+        done
+    done
+}
+# Согласованные контрольные сетки с прежними T/K; каждый функциональный случай один раз.
+for L in 1 pi; do
+    for N in 128 256 512; do
+        run_case "N${N}_L${L}" "$N" "$L" "$L" "$L" 0.02 20 "256"
+    done
+done
+# Нечётный размер/неравные блоки, анизотропная область, три конфигурации CUDA-блока.
+run_case odd15 15 1 2 3 0.02 9 "128 256 512"
+cat "$RUN/comparison.tsv"
+printf 'CHECK_COMPLETE functional_cases=%s cuda_runs=%s\n' "$CASES" "$CUDA_RUNS"
+printf '%s\n' "$LSB_JOBID" > "$RUN/done"
+echo "Saved: $RUN"
