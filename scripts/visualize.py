@@ -1,4 +1,4 @@
-"""GIF-анимации u и погрешности u - u_a по данным seq/OMP/MPI/MPI+OMP-копий для визуализации.
+"""GIF-анимации u и погрешности u - u_a по данным CPU/CUDA-копий для визуализации.
 
     python scripts/visualize.py data/vis_1_1_1     →   data/vis_1_1_1_u.gif, data/vis_1_1_1_err.gif
 
@@ -42,6 +42,8 @@ def read_header(path):
 
 def animate(frames, h, vmax, title, out_path):
     """frames: массив (кадры, P, P, P); цвет и прозрачность точки — по значению."""
+    if vmax == 0:
+        vmax = 1.0  # постоянное нулевое поле не должно давать деление на ноль
     P = int(h["P"])
     Lx, Ly, Lz = float(h["Lx"]), float(h["Ly"]), float(h["Lz"])
     tau = float(h["tau"])
@@ -84,7 +86,10 @@ def animate(frames, h, vmax, title, out_path):
 
 
 def main():
+    if len(sys.argv) not in (2, 3):
+        sys.exit("usage: visualize.py INPUT_PREFIX [OUTPUT_PREFIX]")
     prefix = sys.argv[1]
+    output = sys.argv[2] if len(sys.argv) == 3 else prefix
     h = read_header(prefix + ".txt")
     shape = (int(h["frames"]),) + (int(h["P"]),) * 3
     u = np.fromfile(prefix + "_u.bin", dtype=np.float32).reshape(shape)
@@ -96,9 +101,11 @@ def main():
         source = f"MPI, procs={h['procs']}\n"
     if h.get("prog") == "mpi_omp_vis":
         source = f"MPI + OpenMP, procs={h['procs']}, threads={h['threads']}\n"
-    animate(u, h, 1.0, f"{source}u, {L}", prefix + "_u.gif")
+    if h.get("prog") == "cuda_vis":
+        source = f"CUDA, GPUs={h['gpus']}\n"
+    animate(u, h, 1.0, f"{source}u, {L}", output + "_u.gif")
     # Шкала погрешности — максимум |u - u_a| за весь расчёт, одна на все кадры.
-    animate(err, h, float(np.abs(err).max()), f"{source}u - u_a, {L}", prefix + "_err.gif")
+    animate(err, h, float(np.abs(err).max()), f"{source}u - u_a, {L}", output + "_err.gif")
 
 
 if __name__ == "__main__":

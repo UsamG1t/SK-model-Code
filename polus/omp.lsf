@@ -1,9 +1,0 @@
-# Задание LSF для Polus: проверка и серия прогонов OpenMP-программы.
-# Запуск из корня проекта (после make):   bsub < polus/omp.lsf
-#BSUB -J wave_omp
-#BSUB -n 20
-#BSUB -R "span[hosts=1]"
-#BSUB -o results/polus_omp_lsf.%J.out
-#BSUB -e results/polus_omp_lsf.%J.err
-scripts/check_omp.sh polus "1 2 3 4 8 16"
-scripts/run_omp.sh polus "128 256 512" "1 2 4 8 16 32" 5

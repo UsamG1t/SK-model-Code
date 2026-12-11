@@ -1,4 +1,3 @@
-PROJECT_SPEC.md
 wave_seq
 results/
 wave_vis
@@ -10,3 +9,5 @@ wave_mpi
 wave_mpi_vis
 wave_mpi_omp
 wave_mpi_omp_vis
+wave_cuda
+wave_cuda_vis
