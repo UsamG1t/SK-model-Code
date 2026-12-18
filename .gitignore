@@ -11,3 +11,5 @@ wave_mpi_omp
 wave_mpi_omp_vis
 wave_cuda
 wave_cuda_vis
+wave_cuda_vis_timed
+wave_cuda_mpi_timed

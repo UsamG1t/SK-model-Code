@@ -125,7 +125,7 @@ __global__ void reduce_max(const double* input, double* output, size_t n) {
         if (tid < (unsigned)d && values[tid+d] > values[tid]) values[tid] = values[tid+d];
         __syncthreads();
     }
-    if (tid == 0) output[blockIdx.x] = values[0];
+    if (tid == 0) output[blockIdx.x] = values[0]; 
 }
 
 __global__ void accumulate_error(const double* current, double* errors) {

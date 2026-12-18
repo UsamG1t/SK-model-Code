@@ -2,7 +2,7 @@
 # C4: один bsub на эксперимент. Контроллер работает на frontend без вычислений.
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
-BATCH=""; DRY=0; FOREGROUND=0; STARTED=""; GPU_ONLY=0; PROFILE_ONLY=0; CPU_ONLY=0; COMPARISON=0; VISUALIZATION=0
+BATCH=""; DRY=0; FOREGROUND=0; STARTED=""; GPU_ONLY=0; PROFILE_ONLY=0; CPU_ONLY=0; COMPARISON=0; VISUALIZATION=0; CUSTOM=0
 KNOWN_JOBS=()
 while (($#)); do
     case "$1" in
@@ -28,7 +28,10 @@ if [[ -z "$BATCH" ]]; then
 else
     source "$BATCH/config.sh"
     SCOPE=$(awk -F '\t' '$1=="scope"{print $2}' "$BATCH/series.tsv")
-    if [[ "$SCOPE" == cuda_visualization ]]; then
+    if [[ "$SCOPE" == node_transfer_timing || "$SCOPE" == cuda_mpi_tuning ]]; then
+        (( !GPU_ONLY && !CPU_ONLY && !COMPARISON )) || { echo 'error: custom series requires its own controller' >&2; exit 1; }
+        CUSTOM=1
+    elif [[ "$SCOPE" == cuda_visualization ]]; then
         (( !GPU_ONLY && !CPU_ONLY && !COMPARISON )) || { echo 'error: visualization requires its own controller' >&2; exit 1; }
         VISUALIZATION=1; GPU_ONLY=1
     elif [[ "$SCOPE" == node_comparison ]]; then
@@ -155,6 +158,7 @@ if (( PROFILE_ONLY )); then POINTER=polus_cuda_latest_profile_batch.txt; fi
 if (( CPU_ONLY )); then POINTER=polus_cpu_latest_check_batch.txt; fi
 if (( COMPARISON )); then POINTER=polus_comparison_latest_batch.txt; fi
 if (( VISUALIZATION )); then POINTER=polus_cuda_vis_latest_batch.txt; fi
+if (( CUSTOM )); then POINTER="polus_${SCOPE}_latest_batch.txt"; fi
 printf '%s\n' "$BATCH" > "$ROOT/results/$POINTER"
 echo "Batch directory: $BATCH"
 echo "Experiments: $(( $(wc -l < "$BATCH/experiments.tsv")-1 ))"
@@ -214,7 +218,7 @@ while IFS=$'\t' read -r CASE KIND MODE N L P THREADS GPUS BLOCK REPEAT T K; do
     # LSF applies per-job SMT; do not run privileged ppc64_cpu --smt=... here.
     # Existing manual affinity stays in place; effective SMT/online CPUs are
     # checked on the execution host before the helper and the PDE.
-    if (( COMPARISON || VISUALIZATION )); then ARGS+=(-env 'all,~LSB_JOB_SMT_MODE,NODE_REQUIRED_SMT=0')
+    if (( COMPARISON || VISUALIZATION || CUSTOM )); then ARGS+=(-env 'all,~LSB_JOB_SMT_MODE,NODE_REQUIRED_SMT=0')
     elif [[ "$MODE" != cuda ]]; then ARGS+=(-env 'all,LSB_JOB_SMT_MODE=8,NODE_REQUIRED_SMT=8'); fi
     if [[ -n "$QUEUE" ]]; then ARGS+=(-q "$QUEUE"); fi
     if [[ -n "$TARGET_HOST" ]]; then ARGS+=(-m "$TARGET_HOST"); fi
@@ -239,7 +243,7 @@ while IFS=$'\t' read -r CASE KIND MODE N L P THREADS GPUS BLOCK REPEAT T K; do
                 cat "$BATCH/metadata/queue_latest.txt" "$BATCH/metadata/queue_latest.err" >&2
                 exit 1
             fi
-            if (( COMPARISON || VISUALIZATION )); then
+            if (( COMPARISON || VISUALIZATION || CUSTOM )); then
                 while read -r foreign_id foreign_state foreign_slots; do
                     [[ "$foreign_slots" == - && "$foreign_state" != DONE && "$foreign_state" != EXIT ]] || continue
                     [[ "$foreign_id" =~ ^[0-9]+$ ]] || { echo 'error: unsupported pending job identifier' >&2; exit 1; }

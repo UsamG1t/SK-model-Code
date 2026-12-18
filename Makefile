@@ -47,7 +47,15 @@ wave_cuda: src/wave_cuda.cu
 wave_cuda_vis: src/wave_cuda_vis.cu
 	$(NVCC) $(CUDAFLAGS) -ccbin $(CXX) -Xcompiler=-Wall -o $@ $<
 
+# Замер CUDA с передачей кадров на CPU и отдельным вычитанием файлового IO.
+wave_cuda_vis_timed: src/wave_cuda_vis_timed.cu
+	$(NVCC) $(CUDAFLAGS) -ccbin $(CXX) -Xcompiler=-Wall -o $@ $<
+
+# Open MPI / Spectrum MPI wrapper flags; build on Polus after loading its module.
+wave_cuda_mpi_timed: src/wave_cuda_mpi_timed.cu
+	$(NVCC) $(CUDAFLAGS) -ccbin $(CXX) -Xcompiler=-Wall -DOMPI_SKIP_MPICXX=1 $(shell $(MPICXX) --showme:compile | sed 's/-pthread/-Xcompiler=-pthread/g') -o $@ $< $(shell $(MPICXX) --showme:link | sed -e 's/-Wl,/-Xlinker=/g' -e 's/-pthread/-Xcompiler=-pthread/g')
+
 clean:
-	rm -f wave_seq wave_omp wave_vis wave_omp_vis wave_mpi wave_mpi_vis wave_mpi_omp wave_mpi_omp_vis wave_cuda wave_cuda_vis
+	rm -f wave_seq wave_omp wave_vis wave_omp_vis wave_mpi wave_mpi_vis wave_mpi_omp wave_mpi_omp_vis wave_cuda wave_cuda_vis wave_cuda_vis_timed wave_cuda_mpi_timed
 
 .PHONY: all clean
